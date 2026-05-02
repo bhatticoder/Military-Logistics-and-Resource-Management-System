@@ -96,9 +96,10 @@ LEFT JOIN Base b ON p.base_id = b.base_id;
 
 -- Procedures
 GO
+
 CREATE PROCEDURE Transfer_Personnel 
-    @p_id INT, 
-    @new_unit_id INT, 
+    @p_id INT,
+    @new_unit_id INT,
     @new_base_id INT
 AS
 BEGIN
@@ -106,6 +107,8 @@ BEGIN
     SET unit_id = @new_unit_id, base_id = @new_base_id
     WHERE personnel_id = @p_id;
 END;
+
+GO
 
 -- Triggers
 GO

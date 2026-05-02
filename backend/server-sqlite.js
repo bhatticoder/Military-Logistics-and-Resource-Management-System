@@ -49,6 +49,61 @@ app.post('/api/raw-query', async (req, res) => {
 });
 
 // --- Pre-defined Routes (for UI quick-load) ---
+app.get('/api/metadata/tables', async (req, res) => {
+    try {
+        const rows = await all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';");
+        res.json(rows.map(r => r.name));
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+app.get('/api/metadata/columns/:table', async (req, res) => {
+    try {
+        const rows = await all(`PRAGMA table_info(${req.params.table})`);
+        res.json(rows.map(r => ({
+            name: r.name,
+            type: r.type,
+            pk: r.pk === 1
+        })));
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+app.get('/api/dynamic/:table', async (req, res) => {
+    try {
+        const rows = await all(`SELECT * FROM ${req.params.table}`);
+        res.json(rows);
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+app.post('/api/dynamic/:table', async (req, res) => {
+    const { table } = req.params;
+    const body = req.body;
+    const columns = Object.keys(body).join(', ');
+    const placeholders = Object.keys(body).map(() => '?').join(', ');
+    const values = Object.values(body);
+    
+    try {
+        const result = await run(`INSERT INTO ${table} (${columns}) VALUES (${placeholders})`, values);
+        res.json({ success: true, lastID: result.lastID });
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+app.delete('/api/dynamic/:table/:idCol/:id', async (req, res) => {
+    try {
+        await run(`DELETE FROM ${req.params.table} WHERE ${req.params.idCol} = ?`, [req.params.id]);
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
 app.get('/api/bases', async (req, res) => {
     try {
         const rows = await all('SELECT * FROM Base');
@@ -126,6 +181,38 @@ app.get('/api/metadata/columns/:table', async (req, res) => {
 app.get('/api/dynamic/:table', async (req, res) => {
     try {
         const rows = await all(`SELECT * FROM ${req.params.table}`);
+        res.json(rows);
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+// --- Advanced Logic: Joins & Views for Frontend ---
+app.get('/api/reports/personnel-location', async (req, res) => {
+    try {
+        const query = `
+            SELECT p.personnel_id, p.full_name, p.rank, u.unit_name, b.base_name, b.location as base_location
+            FROM Personnel p
+            LEFT JOIN Unit u ON p.unit_id = u.unit_id
+            LEFT JOIN Base b ON p.base_id = b.base_id
+        `;
+        const rows = await all(query);
+        res.json(rows);
+    } catch (err) {
+        res.status(500).send(err.message);
+    }
+});
+
+app.get('/api/reports/active-missions', async (req, res) => {
+    try {
+        const query = `
+            SELECT m.mission_id, m.mission_name, u.unit_name, b.base_name, m.start_date
+            FROM Mission m
+            JOIN Unit u ON m.unit_id = u.unit_id
+            JOIN Base b ON u.base_id = b.base_id
+            WHERE m.end_date IS NULL OR m.end_date > date('now')
+        `;
+        const rows = await all(query);
         res.json(rows);
     } catch (err) {
         res.status(500).send(err.message);
